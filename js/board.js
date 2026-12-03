@@ -2,16 +2,13 @@
 
 import { DARK, LIGHT, sqToRC, rcToSq } from './rules.js';
 import { burst, reducedMotion } from './fx.js';
+import { pieceColors } from './themes.js';
 
 const CROWN_SVG =
   '<svg class="crown" viewBox="0 0 64 64" aria-hidden="true">' +
   '<path d="M9 44 5 17l15 12L32 8l12 21 15-12-4 27Z"/><rect x="9" y="48" width="46" height="8" rx="2.5"/>' +
   '<circle cx="5" cy="15" r="3.5"/><circle cx="32" cy="7" r="3.5"/><circle cx="59" cy="15" r="3.5"/></svg>';
 
-const BURST_COLORS = {
-  dark: ['#3a3a42', '#55555e', '#1b1b20', '#8a8a95'],
-  light: ['#e0473a', '#ff8a7a', '#a51f17', '#ffc1b5'],
-};
 const GOLD = ['#ffd166', '#f3a712', '#fff3c4', '#ffe08a'];
 const DRAG_THRESHOLD = 6;
 
@@ -364,7 +361,7 @@ export class BoardView {
     if (!el) return;
     this.pieces.delete(sq);
     const color = el.classList.contains(DARK) ? DARK : LIGHT;
-    burst(this.fx, ...this.emIn(sq), BURST_COLORS[color]);
+    burst(this.fx, ...this.emIn(sq), pieceColors(color));
     if (reducedMotion()) {
       el.remove();
       return;

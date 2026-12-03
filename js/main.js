@@ -1,10 +1,11 @@
 // App controller: screens, game flow, and wiring between engine, board and network.
 
 import {
-  DARK, LIGHT, COLOR_NAME, PIECES_PER_SIDE, opposite, newGame, legalMoves, applyMove,
+  DARK, LIGHT, PIECES_PER_SIDE, opposite, newGame, legalMoves, applyMove,
   findMove, resign, countPieces, isValidState, replayGame,
 } from './rules.js';
 import { BoardView } from './board.js';
+import { colorName, setTheme, renderSwatches } from './themes.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
 import { confetti, stopConfetti } from './fx.js';
 import { HostNet, GuestNet, makeCode, normalizeCode, netAvailable } from './net.js';
@@ -247,14 +248,14 @@ function fillCard(el, color) {
   let sub;
   let presence = '';
   if (app.mode === 'local') {
-    name = COLOR_NAME[color];
+    name = colorName(color);
     sub = detail;
   } else if (color === app.myColor) {
     name = 'You';
-    sub = `${COLOR_NAME[color]} · ${detail}`;
+    sub = `${colorName(color)} · ${detail}`;
   } else {
     name = 'Friend';
-    sub = `${COLOR_NAME[color]} · ${detail}`;
+    sub = `${colorName(color)} · ${detail}`;
     presence = `<span class="presence${app.peerOnline ? ' on' : ''}" title="${app.peerOnline ? 'Online' : 'Offline'}"></span>`;
   }
   const active = !s.result && s.turn === color && (app.replay || !isOnline() || app.peerOnline);
@@ -280,7 +281,7 @@ function renderHistory() {
   const h = app.state.history;
   const ol = $('history');
   if (!h.length) {
-    ol.innerHTML = '<li class="empty">No moves yet. Black moves first.</li>';
+    ol.innerHTML = `<li class="empty">No moves yet. ${esc(colorName(DARK))} moves first.</li>`;
     return;
   }
   const current = app.replay ? app.replay.ply - 1 : h.length - 1;
@@ -329,7 +330,7 @@ function renderStatus() {
     text = app.everConnected ? 'Waiting for your friend…' : 'Waiting for your friend to join';
     tone = 'wait';
   } else if (app.mode === 'local') {
-    text = `${COLOR_NAME[s.turn]} to move`;
+    text = `${colorName(s.turn)} to move`;
   } else {
     text = mine ? 'Your turn' : "Friend's turn";
     tone = mine ? 'mine' : 'theirs';
@@ -377,14 +378,14 @@ function reasonText(result) {
   const loser = opposite(result.winner);
   const isMe = !local && loser === app.myColor;
   if (result.reason === 'resign') {
-    if (local) return `${COLOR_NAME[loser]} resigned.`;
+    if (local) return `${colorName(loser)} resigned.`;
     return isMe ? 'You resigned.' : 'Your friend resigned.';
   }
   if (countPieces(s, loser) === 0) {
-    if (local) return `Every ${COLOR_NAME[loser]} piece was captured.`;
+    if (local) return `Every ${colorName(loser)} piece was captured.`;
     return isMe ? 'All your pieces were captured.' : "All of your friend's pieces were captured.";
   }
-  if (local) return `${COLOR_NAME[loser]} has no legal moves left.`;
+  if (local) return `${colorName(loser)} has no legal moves left.`;
   return isMe ? 'You have no legal moves left.' : 'Your friend has no legal moves left.';
 }
 
@@ -398,7 +399,7 @@ function fillResult() {
   const r = app.state.result;
   const o = outcome(r);
   let title;
-  if (app.mode === 'local') title = r.winner ? `${COLOR_NAME[r.winner]} wins!` : "It's a draw";
+  if (app.mode === 'local') title = r.winner ? `${colorName(r.winner)} wins!` : "It's a draw";
   else title = { win: 'You win!', lose: 'You lost', draw: "It's a draw" }[o];
   $('result-icon').innerHTML = ICONS[o];
   $('result-icon').className = `result-icon ${o}`;
@@ -617,7 +618,7 @@ function newRound() {
     renderFull({ deal: true });
   });
   sfx.notify();
-  toast(app.mode === 'local' ? 'New game. Black moves first.' : `New game! You're playing ${COLOR_NAME[app.myColor]}.`);
+  toast(app.mode === 'local' ? `New game. ${colorName(DARK)} moves first.` : `New game! You're playing ${colorName(app.myColor)}.`);
 }
 
 function requestRematch() {
@@ -649,7 +650,7 @@ async function onResign() {
   const local = app.mode === 'local';
   const ok = await confirmDialog(
     'Resign this game?',
-    local ? `${COLOR_NAME[app.state.turn]} will forfeit the game.` : 'Your friend will win this game.',
+    local ? `${colorName(app.state.turn)} will forfeit the game.` : 'Your friend will win this game.',
     'Resign',
   );
   if (!ok || !app.state || app.state.result) return;
@@ -908,7 +909,7 @@ function handleSync(msg) {
     app.skipCelebrate = incoming.result ? incoming.id : null;
     hideInvite();
     hideBanner();
-    toast(`Connected! You're playing ${COLOR_NAME[app.myColor]}.`);
+    toast(`Connected! You're playing ${colorName(app.myColor)}.`);
     sfx.notify();
     queue(() => renderFull({ deal: incoming.history.length === 0 }));
     return;
@@ -923,7 +924,7 @@ function handleSync(msg) {
       renderFull({ deal: true });
     });
     sfx.notify();
-    toast(`New game! You're playing ${COLOR_NAME[app.myColor]}.`);
+    toast(`New game! You're playing ${colorName(app.myColor)}.`);
     return;
   }
 
@@ -1056,11 +1057,34 @@ function wire() {
   });
   updateSoundButton();
 
+  // Board style picker: in the lobby, and in a menu on the game screen.
+  const pickTheme = (id) => {
+    setTheme(id);
+    refreshSoon(); // side names (e.g. Black/White) follow the style
+  };
+  for (const el of document.querySelectorAll('[data-swatches]')) renderSwatches(el, pickTheme);
+  const menu = $('theme-menu');
+  const setMenu = (open) => {
+    menu.hidden = !open;
+    $('btn-theme').setAttribute('aria-expanded', String(open));
+  };
+  $('btn-theme').addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMenu(menu.hidden);
+  });
+  document.addEventListener('click', (e) => {
+    if (!menu.hidden && !menu.contains(e.target)) setMenu(false);
+  });
+
   // Browsers only start audio after a user gesture.
   addEventListener('pointerdown', unlockAudio, { capture: true });
   addEventListener('keydown', (e) => {
     unlockAudio();
     if ($('game').hidden) return;
+    if (e.key === 'Escape' && !menu.hidden) {
+      setMenu(false);
+      return;
+    }
     if (app.replay && !$('confirm').open && !e.target.closest('input, textarea')) {
       const r = app.replay;
       const keys = {

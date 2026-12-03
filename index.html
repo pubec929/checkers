@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <script>try { var b = localStorage.getItem('ckrs-board'); if (/^(classic|walnut|marble|ocean|neon)$/.test(b)) document.documentElement.dataset.board = b; } catch (e) {}</script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
   <script type="module" src="js/main.js"></script>
 </head>
@@ -39,9 +40,14 @@
       <div class="divider"><span>or</span></div>
 
       <button id="btn-local" class="btn ghost" type="button">Play on this device</button>
+
+      <div class="theme-picker">
+        <span class="label">Board style</span>
+        <div class="swatches" data-swatches></div>
+      </div>
       <p id="lobby-error" class="error" role="alert" hidden></p>
     </div>
-    <p class="footnote">Black moves first · Captures are mandatory · Kings move both ways</p>
+    <p class="footnote">Captures are mandatory · Kings move both ways · Crowning ends the move</p>
   </main>
 
   <!-- Game -->
@@ -52,10 +58,19 @@
         Leave
       </button>
       <div class="brand"><span class="logo-piece light tiny"></span><span class="logo-piece dark tiny"></span>Checkers</div>
+      <div class="topbar-right">
+      <button id="btn-theme" class="btn ghost small icon" type="button" aria-label="Board style" title="Board style" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></svg>
+      </button>
       <button id="btn-sound" class="btn ghost small icon" type="button" aria-label="Sound" aria-pressed="true">
         <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
         <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
       </button>
+      <div class="theme-menu theme-picker" id="theme-menu" hidden>
+        <span class="label">Board style</span>
+        <div class="swatches" data-swatches></div>
+      </div>
+      </div>
     </header>
 
     <div class="layout">
