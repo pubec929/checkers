@@ -272,7 +272,7 @@ export class BoardView {
     const y = Math.max(-size / 2, Math.min(r.height - size / 2, e.clientY - r.top - size / 2));
     d.el.style.transform = `translate(${x}px, ${y}px)`;
     const over = this.sqFromEvent(e);
-    for (const c of this.cells) c.classList.remove('hover');
+    this.clearHover();
     if (this.targets().has(over)) this.cellOf(over).classList.add('hover');
   }
 
@@ -281,7 +281,7 @@ export class BoardView {
     if (!d || e.pointerId !== d.id) return;
     this.drag = null;
     try { this.el.releasePointerCapture(e.pointerId); } catch { /* already released */ }
-    for (const c of this.cells) c.classList.remove('hover');
+    this.clearHover();
 
     if (d.moved) {
       d.el.classList.remove('dragging');
@@ -295,6 +295,10 @@ export class BoardView {
       this.resetSelection();
       this.marks();
     }
+  }
+
+  clearHover() {
+    for (const c of this.cells) c.classList.remove('hover');
   }
 
   cancelDrag() {

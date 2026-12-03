@@ -79,6 +79,13 @@
   --pl-hl: #ffb3dd; --pl-base: #ff3fa0; --pl-deep: #a3135c; --pl-rim: #680a3a; --pl-crown: #ffffff;
 }
 
+/* Piece fills, declared on every element carrying a style (incl. picker swatches)
+   so they're computed from that element's colors. */
+:root, [data-board] {
+  --pd-fill: radial-gradient(circle at 38% 32%, var(--pd-hl) 0%, var(--pd-base) 45%, var(--pd-deep) 100%);
+  --pl-fill: radial-gradient(circle at 38% 32%, var(--pl-hl) 0%, var(--pl-base) 45%, var(--pl-deep) 100%);
+}
+
 /* ------------------------------------------------------------------ base */
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -143,7 +150,7 @@ svg { flex: none; }
 .btn.small { padding: 7px 12px; font-size: 14px; border-radius: 10px; }
 .btn.icon { padding: 8px; }
 
-.btn svg, .icon-svg {
+.btn svg {
   width: 18px; height: 18px;
   fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -186,13 +193,15 @@ svg { flex: none; }
   content: ''; position: absolute; inset: 18%; border-radius: 50%;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.15);
 }
-.logo-piece.light, .chip.light, .mini.light, .deco-piece.light, .dot.light {
+/* Everything drawn as a checker: board pieces, logo, player chips, captured
+   minis, lobby decoration, status dot and the loading screen's pieces. */
+.piece.light .disc, .dp.light i, .logo-piece.light, .chip.light, .mini.light, .deco-piece.light, .dot.light {
   --rim: var(--pl-rim);
-  background: radial-gradient(circle at 38% 32%, var(--pl-hl) 0%, var(--pl-base) 45%, var(--pl-deep) 100%);
+  background: var(--pl-fill);
 }
-.logo-piece.dark, .chip.dark, .mini.dark, .deco-piece.dark, .dot.dark {
+.piece.dark .disc, .dp.dark i, .logo-piece.dark, .chip.dark, .mini.dark, .deco-piece.dark, .dot.dark {
   --rim: var(--pd-rim);
-  background: radial-gradient(circle at 38% 32%, var(--pd-hl) 0%, var(--pd-base) 45%, var(--pd-deep) 100%);
+  background: var(--pd-fill);
 }
 .logo-piece.tiny { width: 16px; height: 16px; box-shadow: 0 1.5px 0 var(--rim); }
 .logo-piece.tiny::before { display: none; }
@@ -513,15 +522,6 @@ svg { flex: none; }
   content: ''; position: absolute; inset: 7% 20% 55% 20%; border-radius: 50%;
   background: linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0));
   pointer-events: none;
-}
-
-.piece.dark .disc {
-  --rim: var(--pd-rim);
-  background: radial-gradient(circle at 38% 32%, var(--pd-hl) 0%, var(--pd-base) 45%, var(--pd-deep) 100%);
-}
-.piece.light .disc {
-  --rim: var(--pl-rim);
-  background: radial-gradient(circle at 38% 32%, var(--pl-hl) 0%, var(--pl-base) 45%, var(--pl-deep) 100%);
 }
 
 .crown {
@@ -852,12 +852,12 @@ svg { flex: none; }
 }
 .swatch .tile::before {
   left: 4%; top: 4%;
-  background: radial-gradient(circle at 38% 32%, var(--pl-hl), var(--pl-base) 45%, var(--pl-deep));
+  background: var(--pl-fill);
   box-shadow: 0 2px 0 var(--pl-rim);
 }
 .swatch .tile::after {
   right: 4%; bottom: 8%;
-  background: radial-gradient(circle at 38% 32%, var(--pd-hl), var(--pd-base) 45%, var(--pd-deep));
+  background: var(--pd-fill);
   box-shadow: 0 2px 0 var(--pd-rim);
 }
 .swatch:hover .tile { transform: translateY(-2px); }
@@ -876,4 +876,98 @@ svg { flex: none; }
   background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: var(--shadow-lg);
   animation: pop-in 0.25s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+/* ------------------------------------------------------------------ loading screen */
+
+.splash {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+  background:
+    radial-gradient(1200px 700px at 50% -15%, var(--bg-2), transparent 70%),
+    var(--bg);
+  transition: opacity 0.35s ease, visibility 0.35s;
+  /* failsafe: never block the page if the script didn't run */
+  animation: splash-failsafe 0.4s ease 10s forwards;
+}
+.splash.done { opacity: 0; visibility: hidden; pointer-events: none; }
+/* Exit happens in two steps (content first, then background) so the loading
+   board never cross-fades with the start page. */
+.splash > * { transition: opacity 0.25s ease, transform 0.25s ease; }
+.splash.leaving > * { opacity: 0; }
+.splash.leaving .dp i, .splash.leaving .dp svg, .splash.leaving .splash-title { animation-play-state: paused; }
+@keyframes splash-failsafe { to { opacity: 0; visibility: hidden; } }
+.splash-title {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 34px;
+  letter-spacing: -0.01em;
+  color: transparent; /* revealed once the font has loaded (see index.html) */
+  transition: color 0.3s ease;
+  animation: splash-breathe 2.4s ease-in-out infinite;
+}
+.fonts-ready .splash-title { color: var(--text); }
+@keyframes splash-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-title { opacity: 1; }
+}
+
+/* "The deal": pieces drop onto a small board one by one, one gets crowned,
+   then they all pop away. */
+
+.splash-deal {
+  --cell: 46px;
+  display: grid;
+  grid-template-columns: repeat(4, var(--cell));
+  grid-template-rows: repeat(4, var(--cell));
+  padding: 9px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, var(--wood-1), var(--wood-2) 55%, var(--wood-3));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), var(--shadow-lg);
+}
+.splash-deal .sq { background: var(--sq-light); }
+.splash-deal .sq.play { background: var(--sq-dark); }
+.splash-deal .sq:nth-child(1) { border-top-left-radius: 4px; }
+.splash-deal .sq:nth-child(4) { border-top-right-radius: 4px; }
+.splash-deal .sq:nth-child(13) { border-bottom-left-radius: 4px; }
+.splash-deal .sq:nth-child(16) { border-bottom-right-radius: 4px; }
+
+.dp { position: relative; z-index: 1; }
+.dp i {
+  position: absolute; inset: 11%;
+  border-radius: 50%;
+  box-shadow: 0 3px 0 var(--rim), 0 6px 8px rgba(0, 0, 0, 0.35);
+  animation: deal 3.2s linear infinite backwards;
+  animation-delay: calc(var(--i) * 110ms);
+}
+.dp i::before {
+  content: ''; position: absolute; inset: 17%; border-radius: 50%;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.dp svg {
+  position: absolute; left: 22%; top: 20%; width: 56%; height: 56%;
+  fill: var(--pd-crown);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+  animation: deal-crown 3.2s ease infinite backwards;
+  animation-delay: calc(var(--i) * 110ms);
+}
+
+/* Pieces keep their size and, once landed, stay perfectly still until they fade. */
+@keyframes deal {
+  0% { transform: translateY(-150%); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0); }
+  10%, 72% { transform: none; opacity: 1; }
+  80%, 100% { transform: none; opacity: 0; }
+}
+@keyframes deal-crown {
+  0%, 38% { transform: translateY(-140%); opacity: 0; }
+  38% { animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0); }
+  48%, 72% { transform: none; opacity: 1; }
+  80%, 100% { transform: none; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dp i, .dp svg { animation: none !important; }
 }

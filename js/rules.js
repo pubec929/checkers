@@ -6,7 +6,6 @@
 
 export const DARK = 'dark';
 export const LIGHT = 'light';
-export const COLOR_NAME = { dark: 'Black', light: 'Red' };
 export const PIECES_PER_SIDE = 12;
 
 // 40 moves per side without a capture or a man moving is a draw.

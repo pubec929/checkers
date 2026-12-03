@@ -244,20 +244,13 @@ function fillCard(el, color) {
   const captured = PIECES_PER_SIDE - countPieces(s, opp);
   const detail = `${left} ${left === 1 ? 'piece' : 'pieces'}${kings ? ` · ${kings} ${kings === 1 ? 'king' : 'kings'}` : ''}`;
 
-  let name;
-  let sub;
-  let presence = '';
-  if (app.mode === 'local') {
-    name = colorName(color);
-    sub = detail;
-  } else if (color === app.myColor) {
-    name = 'You';
-    sub = `${colorName(color)} · ${detail}`;
-  } else {
-    name = 'Friend';
-    sub = `${colorName(color)} · ${detail}`;
-    presence = `<span class="presence${app.peerOnline ? ' on' : ''}" title="${app.peerOnline ? 'Online' : 'Offline'}"></span>`;
-  }
+  const local = app.mode === 'local';
+  const mine = color === app.myColor;
+  const name = local ? colorName(color) : mine ? 'You' : 'Friend';
+  const sub = local ? detail : `${colorName(color)} · ${detail}`;
+  const presence = local || mine
+    ? ''
+    : `<span class="presence${app.peerOnline ? ' on' : ''}" title="${app.peerOnline ? 'Online' : 'Offline'}"></span>`;
   const active = !s.result && s.turn === color && (app.replay || !isOnline() || app.peerOnline);
   el.className = `player-card${active ? ' active' : ''}`;
   el.innerHTML = `
@@ -311,7 +304,7 @@ function renderHistory() {
   else if (a.bottom > b.bottom) ol.scrollTop += a.bottom - b.bottom + 8;
 }
 
-function renderStatus() {
+function renderStatus(moves) {
   const el = $('status');
   if (app.replay) {
     const r = app.replay;
@@ -335,7 +328,7 @@ function renderStatus() {
     text = mine ? 'Your turn' : "Friend's turn";
     tone = mine ? 'mine' : 'theirs';
   }
-  const must = !s.result && mine && (legalMoves(s)[0]?.captures.length ?? 0) > 0;
+  const must = mine && moves[0]?.captures.length > 0;
   el.className = `status ${tone}`;
   el.innerHTML = `<span class="dot ${s.result ? '' : s.turn}"></span><span class="text">${esc(text)}</span>${must ? '<span class="must-tag">Capture!</span>' : ''}`;
 }
@@ -438,13 +431,14 @@ function updateResult() {
 
 function refresh() {
   if (!app.state) return;
+  const moves = legalMoves(app.state); // empty once the game is over
   renderPlayers();
   renderHistory();
-  renderStatus();
+  renderStatus(moves);
   renderActions();
   renderReplayBar();
   const act = !app.replay && canAct();
-  board.setInteraction({ moves: act ? legalMoves(app.state) : [], enabled: act });
+  board.setInteraction({ moves: act ? moves : [], enabled: act });
   if (!app.replay) updateResult();
 }
 
@@ -454,6 +448,14 @@ function renderFull({ deal = false } = {}) {
   board.render(app.state, { deal });
   board.setLastMove(app.state.history[app.state.history.length - 1]?.path);
   refresh();
+}
+
+function dealNewGame() {
+  queue(() => {
+    stopConfetti($('confetti'));
+    renderFull({ deal: true });
+  });
+  sfx.notify();
 }
 
 async function playMove(move, opts = {}) {
@@ -546,6 +548,18 @@ function scheduleReplayStep(delay) {
   }, delay ?? REPLAY_DELAY_MS[r.speed]);
 }
 
+function replayJump(ply) {
+  replayPause();
+  replayGoto(ply);
+}
+
+function replayToggle() {
+  if (app.replay?.playing) replayPause();
+  else replayPlay(0);
+}
+
+const watchReplay = () => startReplay(0, { autoplay: true });
+
 function replayPause() {
   const r = app.replay;
   if (!r) return;
@@ -613,11 +627,7 @@ function newRound() {
     persistHost();
     sendSync();
   }
-  queue(() => {
-    stopConfetti($('confetti'));
-    renderFull({ deal: true });
-  });
-  sfx.notify();
+  dealNewGame();
   toast(app.mode === 'local' ? `New game. ${colorName(DARK)} moves first.` : `New game! You're playing ${colorName(app.myColor)}.`);
 }
 
@@ -727,11 +737,15 @@ function sendSync() {
   app.net?.send({ type: 'sync', state: app.state, guestColor: opposite(app.hostColor), rematch: app.rematch });
 }
 
+// PeerJS comes from a CDN; without it online play can't start.
+function requireNet() {
+  if (netAvailable()) return true;
+  showLobby("Couldn't load the online play library. Check your internet connection and reload the page.");
+  return false;
+}
+
 function startHost(saved = null) {
-  if (!netAvailable()) {
-    showLobby("Couldn't load the online play library. Check your internet connection and reload the page.");
-    return;
-  }
+  if (!requireNet()) return;
   teardown();
   app.mode = 'host';
   app.code = saved?.code || makeCode();
@@ -844,10 +858,7 @@ function onHostMessage(msg) {
 // ---------------------------------------------------------------- guest
 
 function startGuest(code) {
-  if (!netAvailable()) {
-    showLobby("Couldn't load the online play library. Check your internet connection and reload the page.");
-    return;
-  }
+  if (!requireNet()) return;
   teardown();
   app.mode = 'guest';
   app.code = code;
@@ -919,11 +930,7 @@ function handleSync(msg) {
     // Rematch started.
     exitReplay({ render: false });
     app.state = incoming;
-    queue(() => {
-      stopConfetti($('confetti'));
-      renderFull({ deal: true });
-    });
-    sfx.notify();
+    dealNewGame();
     toast(`New game! You're playing ${colorName(app.myColor)}.`);
     return;
   }
@@ -1028,28 +1035,24 @@ function wire() {
   $('btn-rematch').addEventListener('click', requestRematch);
   $('btn-result-rematch').addEventListener('click', requestRematch);
   $('btn-result-view').addEventListener('click', () => { $('overlay-result').hidden = true; });
-  $('btn-result-replay').addEventListener('click', () => startReplay(0, { autoplay: true }));
-  $('btn-replay').addEventListener('click', () => startReplay(0, { autoplay: true }));
+  $('btn-result-replay').addEventListener('click', watchReplay);
+  $('btn-replay').addEventListener('click', watchReplay);
   $('history').addEventListener('click', (e) => {
     const mv = e.target.closest('.mv[data-i]');
     if (mv && app.state?.result) startReplay(Number(mv.dataset.i) + 1);
   });
-  $('rp-start').addEventListener('click', () => { replayPause(); replayGoto(0); });
+  $('rp-start').addEventListener('click', () => replayJump(0));
   $('rp-prev').addEventListener('click', () => replayStep(-1));
   $('rp-next').addEventListener('click', () => replayStep(1));
-  $('rp-end').addEventListener('click', () => { replayPause(); replayGoto(Infinity); });
-  $('rp-play').addEventListener('click', () => (app.replay?.playing ? replayPause() : replayPlay(0)));
+  $('rp-end').addEventListener('click', () => replayJump(Infinity));
+  $('rp-play').addEventListener('click', replayToggle);
   $('rp-speed').addEventListener('click', () => {
     if (!app.replay) return;
     app.replay.speed = app.replay.speed === 1 ? 2 : 1;
     renderReplayBar();
   });
   $('rp-exit').addEventListener('click', () => exitReplay());
-  $('rp-slider').addEventListener('input', (e) => {
-    const ply = Number(e.target.value); // read before pausing re-renders the slider
-    replayPause();
-    replayGoto(ply);
-  });
+  $('rp-slider').addEventListener('input', (e) => replayJump(Number(e.target.value)));
   $('btn-sound').addEventListener('click', () => {
     setMuted(!isMuted());
     updateSoundButton();
@@ -1086,15 +1089,15 @@ function wire() {
       return;
     }
     if (app.replay && !$('confirm').open && !e.target.closest('input, textarea')) {
-      const r = app.replay;
       const keys = {
         ArrowLeft: () => replayStep(-1),
         ArrowRight: () => replayStep(1),
-        Home: () => { replayPause(); replayGoto(0); },
-        End: () => { replayPause(); replayGoto(r.moves.length); },
+        Home: () => replayJump(0),
+        End: () => replayJump(Infinity),
         Escape: () => exitReplay(),
       };
-      if (e.key === ' ' && !e.target.closest('button')) keys[' '] = () => (r.playing ? replayPause() : replayPlay(0));
+      // Space on a focused button already clicks that button.
+      if (e.key === ' ' && !e.target.closest('button')) keys[' '] = replayToggle;
       if (keys[e.key]) {
         e.preventDefault();
         keys[e.key]();
@@ -1114,5 +1117,35 @@ function wire() {
   });
 }
 
+// Fades the loading screen out once fonts and scripts are in (shown for at
+// least a moment so it doesn't just flash, and never longer than a few seconds).
+function hideSplash() {
+  const splash = $('splash');
+  if (!splash) return;
+  const loaded = new Promise((resolve) => {
+    if (document.readyState === 'complete') resolve();
+    else addEventListener('load', resolve, { once: true });
+  });
+  const ready = Promise.all([loaded, document.fonts?.ready]).catch(() => {});
+  const timeout = new Promise((resolve) => setTimeout(resolve, 4000));
+  Promise.race([ready, timeout]).then(() => {
+    setTimeout(() => {
+      // 1) loading board and title fade out, 2) then the background fades
+      // while the start screen's card pops in (never both at once).
+      splash.classList.add('leaving');
+      setTimeout(() => {
+        for (const el of document.querySelectorAll('.lobby-card, .card')) {
+          el.style.animation = 'none';
+          void el.offsetWidth;
+          el.style.animation = '';
+        }
+        splash.classList.add('done');
+        setTimeout(() => splash.remove(), 400);
+      }, 250);
+    }, Math.max(0, 1200 - performance.now()));
+  });
+}
+
 wire();
 route();
+hideSplash();

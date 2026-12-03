@@ -4,6 +4,7 @@
 import { DARK } from './rules.js';
 
 const KEY = 'ckrs-board';
+const DEFAULT = 'walnut';
 
 export const THEMES = [
   { id: 'classic', label: 'Classic', names: { dark: 'Black', light: 'Red' } },
@@ -16,7 +17,7 @@ export const THEMES = [
 const byId = (id) => THEMES.find((t) => t.id === id);
 
 let current = (() => {
-  try { return byId(localStorage.getItem(KEY)) || THEMES[0]; } catch { return THEMES[0]; }
+  try { return byId(localStorage.getItem(KEY)) || byId(DEFAULT); } catch { return byId(DEFAULT); }
 })();
 document.documentElement.dataset.board = current.id;
 

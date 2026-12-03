@@ -92,18 +92,19 @@ export function confetti(canvas, { duration = 3200, count = 180 } = {}) {
   };
   const stop = () => {
     removeEventListener('resize', resize);
-    if (run !== confettiRun) return;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    canvas.classList.remove('on');
+    if (run === confettiRun) clearCanvas(canvas);
   };
   requestAnimationFrame(frame);
 }
 
-export function stopConfetti(canvas) {
-  confettiRun++;
+function clearCanvas(canvas) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   canvas.classList.remove('on');
+}
+
+export function stopConfetti(canvas) {
+  confettiRun++;
+  clearCanvas(canvas);
 }

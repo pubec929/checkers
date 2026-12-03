@@ -31,13 +31,6 @@ python3 -m http.server 8000
 
 To test online play on one computer, open the invite link in a second browser or a private window.
 
-## Putting it online (free)
-
-It's a static site with no build step. Upload the folder as it is:
-
-- **Netlify Drop:** drag the project folder onto <https://app.netlify.com/drop> and you get a public URL immediately.
-- **GitHub Pages:** push this repo to GitHub, then go to *Settings → Pages → Deploy from branch → main / root*.
-
 ## Tests
 
 Rules engine tests:
