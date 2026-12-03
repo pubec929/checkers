@@ -9,7 +9,7 @@ const DEFAULT = 'walnut';
 export const THEMES = [
   { id: 'classic', label: 'Classic', names: { dark: 'Black', light: 'Red' } },
   { id: 'walnut', label: 'Walnut', names: { dark: 'Black', light: 'White' } },
-  { id: 'marble', label: 'Marble', names: { dark: 'Black', light: 'White' } },
+  { id: 'sunset', label: 'Sunset', names: { dark: 'Plum', light: 'Gold' } },
   { id: 'ocean', label: 'Ocean', names: { dark: 'Coral', light: 'White' } },
   { id: 'neon', label: 'Neon', names: { dark: 'Cyan', light: 'Pink' } },
 ];
