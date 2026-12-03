@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Checkers</title>
+  <meta name="description" content="Classic American checkers. Play a friend online, no sign-up.">
+  <meta name="theme-color" content="#2a1a10">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='26' r='18' fill='%23c7362b'/%3E%3Ccircle cx='40' cy='38' r='18' fill='%2326262b'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <!-- Lobby -->
+  <main id="lobby" class="screen lobby" hidden>
+    <div class="lobby-deco" aria-hidden="true">
+      <span class="deco-piece light" style="--x:8%;--y:18%;--s:1.1;--d:0s"></span>
+      <span class="deco-piece dark" style="--x:84%;--y:12%;--s:.8;--d:-2s"></span>
+      <span class="deco-piece dark" style="--x:14%;--y:78%;--s:.9;--d:-4s"></span>
+      <span class="deco-piece light" style="--x:80%;--y:74%;--s:1.2;--d:-1s"></span>
+    </div>
+    <div class="lobby-card">
+      <div class="logo" aria-hidden="true"><span class="logo-piece light"></span><span class="logo-piece dark"></span></div>
+      <h1>Checkers</h1>
+      <p class="tagline">Classic American checkers. Send a link, play a friend anywhere.</p>
+
+      <button id="btn-host" class="btn primary big" type="button">Create online game</button>
+
+      <form id="join-form" class="join" autocomplete="off">
+        <label class="sr-only" for="join-code">Game code</label>
+        <input id="join-code" class="input code-input" placeholder="Enter code" maxlength="8" spellcheck="false" autocapitalize="characters" enterkeyhint="go">
+        <button class="btn" type="submit">Join</button>
+      </form>
+
+      <div class="divider"><span>or</span></div>
+
+      <button id="btn-local" class="btn ghost" type="button">Play on this device</button>
+      <p id="lobby-error" class="error" role="alert" hidden></p>
+    </div>
+    <p class="footnote">Black moves first · Captures are mandatory · Kings move both ways</p>
+  </main>
+
+  <!-- Game -->
+  <main id="game" class="screen game" hidden>
+    <header class="topbar">
+      <button id="btn-leave" class="btn ghost small" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        Leave
+      </button>
+      <div class="brand"><span class="logo-piece light tiny"></span><span class="logo-piece dark tiny"></span>Checkers</div>
+      <button id="btn-sound" class="btn ghost small icon" type="button" aria-label="Sound" aria-pressed="true">
+        <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+        <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+      </button>
+    </header>
+
+    <div class="layout">
+      <section class="play-area">
+        <div class="player-card" id="card-top"></div>
+
+        <div class="board-wrap">
+          <div class="board-frame">
+            <div class="board" id="board" role="application" aria-label="Checkers board"></div>
+          </div>
+
+          <div class="banner" id="banner" role="status" hidden></div>
+
+          <div class="overlay" id="overlay-invite" hidden>
+            <div class="card">
+              <div id="invite-body"></div>
+            </div>
+          </div>
+
+          <div class="overlay" id="overlay-result" hidden>
+            <div class="card result-card">
+              <div class="result-icon" id="result-icon" aria-hidden="true"></div>
+              <h2 id="result-title"></h2>
+              <p id="result-reason" class="muted"></p>
+              <p id="result-note" class="note" hidden></p>
+              <div class="row">
+                <button id="btn-result-rematch" class="btn primary" type="button">Rematch</button>
+                <button id="btn-result-view" class="btn ghost" type="button">View board</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="player-card" id="card-bottom"></div>
+      </section>
+
+      <aside class="side">
+        <div class="status" id="status" aria-live="polite"></div>
+        <section class="history-panel">
+          <h2>Moves</h2>
+          <ol class="history" id="history"></ol>
+        </section>
+        <div class="actions">
+          <button id="btn-rematch" class="btn primary" type="button" hidden>Rematch</button>
+          <button id="btn-resign" class="btn ghost" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>
+            Resign
+          </button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="confirm" class="dialog">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text" class="muted"></p>
+      <div class="row">
+        <button class="btn ghost" value="cancel" type="submit">Cancel</button>
+        <button class="btn danger" value="ok" type="submit" id="confirm-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
+  <noscript><p class="noscript">This game needs JavaScript.</p></noscript>
+</body>
+</html>

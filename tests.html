@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checkers rules tests</title>
+  <style>
+    body { font: 14px/1.5 ui-monospace, Menlo, monospace; margin: 24px; background: #111; color: #ddd; }
+    .pass { color: #7bc96f; }
+    .fail { color: #ff7b6b; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Rules tests</h1>
+  <div id="out"></div>
+  <script type="module">
+    import { run } from './js/rules.test.js';
+    const out = document.getElementById('out');
+    run((msg, ok) => {
+      const line = document.createElement('div');
+      line.className = ok ? 'pass' : 'fail';
+      line.textContent = msg;
+      out.append(line);
+    });
+  </script>
+</body>
+</html>
