@@ -2,7 +2,7 @@
 
 import {
   DARK, LIGHT, COLOR_NAME, PIECES_PER_SIDE, opposite, newGame, legalMoves, applyMove,
-  findMove, resign, countPieces, isValidState,
+  findMove, resign, countPieces, isValidState, replayGame,
 } from './rules.js';
 import { BoardView } from './board.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
@@ -41,6 +41,7 @@ const app = {
   synced: false,
   shownResult: null,
   skipCelebrate: null,
+  replay: null, // { states, moves, ply, playing, speed, timer } while watching a replay
   visuals: Promise.resolve(),
   gen: 0,
   memClientId: null,
@@ -235,7 +236,7 @@ function miniPieces(color, n) {
 }
 
 function fillCard(el, color) {
-  const s = app.state;
+  const s = viewState();
   const opp = opposite(color);
   const left = countPieces(s, color);
   const kings = s.board.filter((p) => p?.color === color && p.king).length;
@@ -256,7 +257,7 @@ function fillCard(el, color) {
     sub = `${COLOR_NAME[color]} · ${detail}`;
     presence = `<span class="presence${app.peerOnline ? ' on' : ''}" title="${app.peerOnline ? 'Online' : 'Offline'}"></span>`;
   }
-  const active = !s.result && s.turn === color && (!isOnline() || app.peerOnline);
+  const active = !s.result && s.turn === color && (app.replay || !isOnline() || app.peerOnline);
   el.className = `player-card${active ? ' active' : ''}`;
   el.innerHTML = `
     <span class="chip ${color}"></span>
@@ -282,17 +283,41 @@ function renderHistory() {
     ol.innerHTML = '<li class="empty">No moves yet. Black moves first.</li>';
     return;
   }
+  const current = app.replay ? app.replay.ply - 1 : h.length - 1;
   const rows = [];
   for (let i = 0; i < h.length; i += 2) {
     const cell = (entry, idx) =>
-      entry ? `<span class="mv ${entry.color}${idx === h.length - 1 ? ' latest' : ''}">${esc(entry.notation)}</span>` : '<span class="mv"></span>';
+      entry
+        ? `<span class="mv ${entry.color}${idx === current ? ' latest' : ''}" data-i="${idx}">${esc(entry.notation)}</span>`
+        : '<span class="mv"></span>';
     rows.push(`<li><span class="num">${i / 2 + 1}.</span>${cell(h[i], i)}${cell(h[i + 1], i + 1)}</li>`);
   }
   ol.innerHTML = rows.join('');
-  ol.scrollTop = ol.scrollHeight;
+  ol.classList.toggle('clickable', !!app.state.result);
+  if (!app.replay) {
+    ol.scrollTop = ol.scrollHeight;
+    return;
+  }
+  // Keep the replayed move visible without scrolling the page itself.
+  const el = ol.querySelector('.latest');
+  if (!el) {
+    ol.scrollTop = 0;
+    return;
+  }
+  const a = el.getBoundingClientRect();
+  const b = ol.getBoundingClientRect();
+  if (a.top < b.top) ol.scrollTop += a.top - b.top - 8;
+  else if (a.bottom > b.bottom) ol.scrollTop += a.bottom - b.bottom + 8;
 }
 
 function renderStatus() {
+  const el = $('status');
+  if (app.replay) {
+    const r = app.replay;
+    el.className = 'status replay';
+    el.innerHTML = `<span class="dot ${viewState().turn}"></span><span class="text">Replay · move ${r.ply} of ${r.moves.length}</span>`;
+    return;
+  }
   const s = app.state;
   let text;
   let tone = '';
@@ -310,7 +335,6 @@ function renderStatus() {
     tone = mine ? 'mine' : 'theirs';
   }
   const must = !s.result && mine && (legalMoves(s)[0]?.captures.length ?? 0) > 0;
-  const el = $('status');
   el.className = `status ${tone}`;
   el.innerHTML = `<span class="dot ${s.result ? '' : s.turn}"></span><span class="text">${esc(text)}</span>${must ? '<span class="must-tag">Capture!</span>' : ''}`;
 }
@@ -328,6 +352,9 @@ function renderActions() {
   const resignBtn = $('btn-resign');
   resignBtn.disabled = !!s.result || (isOnline() && !app.peerOnline);
   resignBtn.hidden = !!s.result;
+  const canReplay = !!s.result && s.history.length > 0;
+  $('btn-replay').hidden = !canReplay || !!app.replay;
+  $('btn-result-replay').hidden = !canReplay;
   const re = $('btn-rematch');
   re.hidden = !s.result;
   if (s.result) {
@@ -414,12 +441,14 @@ function refresh() {
   renderHistory();
   renderStatus();
   renderActions();
-  const act = canAct();
+  renderReplayBar();
+  const act = !app.replay && canAct();
   board.setInteraction({ moves: act ? legalMoves(app.state) : [], enabled: act });
-  updateResult();
+  if (!app.replay) updateResult();
 }
 
 function renderFull({ deal = false } = {}) {
+  if (app.replay) exitReplay({ render: false });
   board.setOrientation(bottomColor());
   board.render(app.state, { deal });
   board.setLastMove(app.state.history[app.state.history.length - 1]?.path);
@@ -435,6 +464,120 @@ async function playMove(move, opts = {}) {
   }
   board.setLastMove(move.path);
   refresh();
+}
+
+// ---------------------------------------------------------------- replay
+
+const REPLAY_DELAY_MS = { 1: 900, 2: 450 };
+
+// The position the board is showing: the replay's, or the live game's.
+function viewState() {
+  return app.replay ? app.replay.states[app.replay.ply] : app.state;
+}
+
+function startReplay(ply, { autoplay = false } = {}) {
+  const s = app.state;
+  if (!s?.result || !s.history.length) return;
+  if (!app.replay) {
+    const { states, moves } = replayGame(s.history);
+    app.replay = { states, moves, ply: moves.length, playing: false, speed: 1, timer: 0 };
+  }
+  $('overlay-result').hidden = true;
+  stopConfetti($('confetti'));
+  replayPause();
+  replayGoto(ply);
+  if (autoplay) replayPlay(500);
+}
+
+// Moves the replay to `ply`. A single step forward is animated; anything else snaps.
+function replayGoto(ply, { animate = false } = {}) {
+  const r = app.replay;
+  if (!r) return Promise.resolve();
+  ply = Math.max(0, Math.min(r.moves.length, ply));
+  if (animate && ply === r.ply + 1) {
+    const move = r.moves[r.ply];
+    r.ply = ply;
+    renderReplayBar();
+    return queue(async () => {
+      if (app.replay !== r) return;
+      board.setInteraction({});
+      if (!(await board.animateMove(move))) board.render(r.states[ply]);
+      board.setLastMove(move.path);
+      refresh();
+    });
+  }
+  r.ply = ply;
+  renderReplayBar();
+  return queue(() => {
+    if (app.replay !== r) return;
+    board.render(r.states[r.ply]);
+    board.setLastMove(r.ply ? r.moves[r.ply - 1].path : null);
+    refresh();
+  });
+}
+
+function replayStep(delta) {
+  const r = app.replay;
+  if (!r) return;
+  replayPause();
+  replayGoto(r.ply + delta, { animate: delta === 1 });
+}
+
+function replayPlay(firstDelay) {
+  const r = app.replay;
+  if (!r) return;
+  if (r.ply >= r.moves.length) replayGoto(0);
+  r.playing = true;
+  renderReplayBar();
+  scheduleReplayStep(firstDelay);
+}
+
+function scheduleReplayStep(delay) {
+  const r = app.replay;
+  if (!r?.playing) return;
+  clearTimeout(r.timer);
+  r.timer = setTimeout(async () => {
+    if (app.replay !== r || !r.playing) return;
+    await replayGoto(r.ply + 1, { animate: true });
+    if (app.replay !== r || !r.playing) return;
+    if (r.ply >= r.moves.length) replayPause();
+    else scheduleReplayStep();
+  }, delay ?? REPLAY_DELAY_MS[r.speed]);
+}
+
+function replayPause() {
+  const r = app.replay;
+  if (!r) return;
+  r.playing = false;
+  clearTimeout(r.timer);
+  renderReplayBar();
+}
+
+function exitReplay({ render = true } = {}) {
+  const r = app.replay;
+  if (!r) return;
+  clearTimeout(r.timer);
+  app.replay = null;
+  renderReplayBar();
+  if (render) queue(() => renderFull());
+}
+
+function renderReplayBar() {
+  const r = app.replay;
+  $('replay-bar').hidden = !r;
+  if (!r) return;
+  const n = r.moves.length;
+  $('rp-count').textContent = `Move ${r.ply} / ${n}`;
+  const slider = $('rp-slider');
+  slider.max = String(n);
+  slider.value = String(r.ply);
+  $('rp-start').disabled = $('rp-prev').disabled = r.ply === 0;
+  $('rp-next').disabled = $('rp-end').disabled = r.ply === n;
+  const play = $('rp-play');
+  play.classList.toggle('playing', r.playing);
+  play.setAttribute('aria-label', r.playing ? 'Pause' : 'Play');
+  play.title = r.playing ? 'Pause (Space)' : 'Play (Space)';
+  $('rp-speed').textContent = `${r.speed}×`;
 }
 
 // ---------------------------------------------------------------- game actions
@@ -462,6 +605,7 @@ function newRound() {
     app.hostColor = opposite(app.hostColor);
     app.myColor = app.hostColor;
   }
+  exitReplay({ render: false });
   app.state = newGame();
   app.rematch = { host: false, guest: false };
   if (app.mode === 'host') {
@@ -541,11 +685,13 @@ function teardown() {
   app.gen++;
   app.visuals = Promise.resolve();
   app.net?.destroy();
+  clearTimeout(app.replay?.timer);
   Object.assign(app, {
     mode: null, net: null, code: null, state: null, myColor: null, hostColor: DARK, guestId: null,
     rematch: { host: false, guest: false }, peerOnline: false, everConnected: false, synced: false,
-    shownResult: null, skipCelebrate: null,
+    shownResult: null, skipCelebrate: null, replay: null,
   });
+  renderReplayBar();
   session.del(HOST_KEY);
   replaceHash('');
   hideBanner();
@@ -770,6 +916,7 @@ function handleSync(msg) {
 
   if (incoming.id !== local.id) {
     // Rematch started.
+    exitReplay({ render: false });
     app.state = incoming;
     queue(() => {
       stopConfetti($('confetti'));
@@ -880,6 +1027,28 @@ function wire() {
   $('btn-rematch').addEventListener('click', requestRematch);
   $('btn-result-rematch').addEventListener('click', requestRematch);
   $('btn-result-view').addEventListener('click', () => { $('overlay-result').hidden = true; });
+  $('btn-result-replay').addEventListener('click', () => startReplay(0, { autoplay: true }));
+  $('btn-replay').addEventListener('click', () => startReplay(0, { autoplay: true }));
+  $('history').addEventListener('click', (e) => {
+    const mv = e.target.closest('.mv[data-i]');
+    if (mv && app.state?.result) startReplay(Number(mv.dataset.i) + 1);
+  });
+  $('rp-start').addEventListener('click', () => { replayPause(); replayGoto(0); });
+  $('rp-prev').addEventListener('click', () => replayStep(-1));
+  $('rp-next').addEventListener('click', () => replayStep(1));
+  $('rp-end').addEventListener('click', () => { replayPause(); replayGoto(Infinity); });
+  $('rp-play').addEventListener('click', () => (app.replay?.playing ? replayPause() : replayPlay(0)));
+  $('rp-speed').addEventListener('click', () => {
+    if (!app.replay) return;
+    app.replay.speed = app.replay.speed === 1 ? 2 : 1;
+    renderReplayBar();
+  });
+  $('rp-exit').addEventListener('click', () => exitReplay());
+  $('rp-slider').addEventListener('input', (e) => {
+    const ply = Number(e.target.value); // read before pausing re-renders the slider
+    replayPause();
+    replayGoto(ply);
+  });
   $('btn-sound').addEventListener('click', () => {
     setMuted(!isMuted());
     updateSoundButton();
@@ -891,7 +1060,24 @@ function wire() {
   addEventListener('pointerdown', unlockAudio, { capture: true });
   addEventListener('keydown', (e) => {
     unlockAudio();
-    if (e.key === 'Escape' && !$('game').hidden) refreshSoon();
+    if ($('game').hidden) return;
+    if (app.replay && !$('confirm').open && !e.target.closest('input, textarea')) {
+      const r = app.replay;
+      const keys = {
+        ArrowLeft: () => replayStep(-1),
+        ArrowRight: () => replayStep(1),
+        Home: () => { replayPause(); replayGoto(0); },
+        End: () => { replayPause(); replayGoto(r.moves.length); },
+        Escape: () => exitReplay(),
+      };
+      if (e.key === ' ' && !e.target.closest('button')) keys[' '] = () => (r.playing ? replayPause() : replayPlay(0));
+      if (keys[e.key]) {
+        e.preventDefault();
+        keys[e.key]();
+      }
+      return;
+    }
+    if (e.key === 'Escape') refreshSoon();
   });
 
   addEventListener('hashchange', route);

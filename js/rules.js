@@ -156,6 +156,23 @@ export function resign(state, color) {
   return { ...state, result: { winner: opposite(color), reason: 'resign' } };
 }
 
+// Rebuilds every position of a game from its move history (all games start
+// from the standard position). states[i] is the position before move i, and
+// states[history.length] is the final position.
+export function replayGame(history) {
+  let state = { ...newGame(), id: 'replay' };
+  const states = [state];
+  const moves = [];
+  for (const entry of history) {
+    const move = findMove(state, entry.path);
+    if (!move) break;
+    state = applyMove(state, move);
+    states.push(state);
+    moves.push(move);
+  }
+  return { states, moves };
+}
+
 // Light structural check for states received over the network.
 export function isValidState(s) {
   return (

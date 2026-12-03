@@ -83,6 +83,7 @@
               <p id="result-note" class="note" hidden></p>
               <div class="row">
                 <button id="btn-result-rematch" class="btn primary" type="button">Rematch</button>
+                <button id="btn-result-replay" class="btn ghost" type="button">Watch replay</button>
                 <button id="btn-result-view" class="btn ghost" type="button">View board</button>
               </div>
             </div>
@@ -94,12 +95,45 @@
 
       <aside class="side">
         <div class="status" id="status" aria-live="polite"></div>
+        <section class="replay-bar" id="replay-bar" aria-label="Replay controls" hidden>
+          <div class="replay-controls">
+            <button id="rp-start" class="btn ghost small icon" type="button" aria-label="Go to start" title="Start (Home)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14"/><path class="fill" d="M18 6l-9 6 9 6z"/></svg>
+            </button>
+            <button id="rp-prev" class="btn ghost small icon" type="button" aria-label="Previous move" title="Previous move (←)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+            </button>
+            <button id="rp-play" class="btn primary small icon" type="button" aria-label="Play" title="Play (Space)">
+              <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5l11 7-11 7z"/></svg>
+              <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+            </button>
+            <button id="rp-next" class="btn ghost small icon" type="button" aria-label="Next move" title="Next move (→)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+            <button id="rp-end" class="btn ghost small icon" type="button" aria-label="Go to end" title="End (End)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M6 6l9 6-9 6z"/><path d="M18 5v14"/></svg>
+            </button>
+            <span class="replay-spacer"></span>
+            <button id="rp-speed" class="btn ghost small" type="button" title="Playback speed">1×</button>
+            <button id="rp-exit" class="btn ghost small icon" type="button" aria-label="Exit replay" title="Exit replay (Esc)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </div>
+          <div class="replay-scrub">
+            <input class="replay-slider" id="rp-slider" type="range" min="0" max="0" value="0" step="1" aria-label="Replay position">
+            <span class="replay-count" id="rp-count"></span>
+          </div>
+        </section>
         <section class="history-panel">
           <h2>Moves</h2>
           <ol class="history" id="history"></ol>
         </section>
         <div class="actions">
           <button id="btn-rematch" class="btn primary" type="button" hidden>Rematch</button>
+          <button id="btn-replay" class="btn ghost" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            Watch replay
+          </button>
           <button id="btn-resign" class="btn ghost" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>
             Resign

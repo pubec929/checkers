@@ -2,7 +2,7 @@
 // JavaScriptCore: jsc -m js/run-tests.js
 import {
   DARK, LIGHT, newGame, legalMoves, applyMove, findMove, resign, countPieces,
-  sqToRC, rcToSq, QUIET_PLY_LIMIT, isValidState,
+  sqToRC, rcToSq, QUIET_PLY_LIMIT, isValidState, replayGame,
 } from './rules.js';
 
 // Build a position from standard (1-32) square numbers.
@@ -149,6 +149,48 @@ test('resign ends the game for the other side', () => {
   eq(s.result, { winner: LIGHT, reason: 'resign' });
   eq(legalMoves(s), []);
   eq(resign(s, LIGHT).result.winner, LIGHT);
+});
+
+// Small seeded PRNG so random playouts are reproducible.
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('replayGame rebuilds every position of random full games', () => {
+  let multiJumps = 0;
+  let crowns = 0;
+  for (let g = 0; g < 25; g++) {
+    const rand = rng(g + 1);
+    let s = newGame();
+    const positions = [s];
+    while (!s.result && s.history.length < 300) {
+      const moves = legalMoves(s);
+      const m = moves[Math.floor(rand() * moves.length)];
+      if (m.captures.length > 1) multiJumps++;
+      if (m.crowns) crowns++;
+      s = applyMove(s, m);
+      positions.push(s);
+    }
+    const { states, moves } = replayGame(s.history);
+    eq(states.length, s.history.length + 1, `game ${g} length`);
+    eq(moves.map((m) => m.path), s.history.map((h) => h.path), `game ${g} paths`);
+    states.forEach((st, i) => {
+      eq(st.board, positions[i].board, `game ${g} ply ${i} board`);
+      eq(st.turn, positions[i].turn, `game ${g} ply ${i} turn`);
+    });
+  }
+  if (!multiJumps || !crowns) throw new Error(`coverage: ${multiJumps} multi-jumps, ${crowns} crowns`);
+});
+
+test('replayGame stops at a move that does not fit', () => {
+  const { states, moves } = replayGame([{ path: sq(11, 15) }, { path: sq(1, 32) }]);
+  eq(states.length, 2);
+  eq(moves.length, 1);
 });
 
 test('state validation rejects malformed data', () => {
